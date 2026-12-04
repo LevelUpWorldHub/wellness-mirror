@@ -101,9 +101,23 @@ export type AnalyzeInput = {
   agreed: true;
 };
 
+export type MembershipView = {
+  plan: "free" | "plus";
+  status: "free" | "active" | "past_due" | "canceled";
+  interval: "month" | "year" | null;
+  renewsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  plus: boolean;
+  checkinsUsed: number;
+  checkinsLimit: number | null;
+  olderHidden: number;
+  billingMode: "stripe" | "preview" | "unconfigured";
+};
+
 export type HomeData = {
   profile: Profile | null;
   checkins: Checkin[];
+  membership: MembershipView;
 };
 
 export function isGoal(value: string): value is Goal {

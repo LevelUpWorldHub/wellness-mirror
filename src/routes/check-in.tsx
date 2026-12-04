@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, Dumbbell, Footprints, HeartPulse, Leaf, Scale } from "lucide-react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { analyzeCheckIn, getHome } from "@/lib/wellness/server";
+import type { MembershipView } from "@/lib/wellness/types";
 import {
   ACTIVITIES,
   POSTURES,
@@ -26,6 +27,7 @@ import {
   Shell,
   StepRail,
   TextInput,
+  buttonClass,
 } from "@/components/wellness/chrome";
 import { MirrorCapture } from "@/components/wellness/mirror";
 import { PlanView } from "@/components/wellness/plan-view";
@@ -114,6 +116,8 @@ function CheckInPage() {
   const [result, setResult] = useState<Checkin | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [membership, setMembership] = useState<MembershipView | null>(null);
+  const [membershipReady, setMembershipReady] = useState(false);
   const started = useRef(false);
   const filledProfile = useRef(false);
 
@@ -154,6 +158,7 @@ function CheckInPage() {
     filledProfile.current = true;
     getHome()
       .then((home) => {
+        setMembership(home.membership);
         const profile = home.profile;
         if (!profile) return;
         setDraft((current) => ({
@@ -169,7 +174,8 @@ function CheckInPage() {
       })
       .catch(() => {
         filledProfile.current = false;
-      });
+      })
+      .finally(() => setMembershipReady(true));
   }, [user]);
 
   function go(next: Step) {
@@ -207,15 +213,19 @@ function CheckInPage() {
   }
 
   useEffect(() => {
-    if (step !== "plan" || !user || result || running || !hydrated) return;
+    if (step !== "plan" || !user || result || running || !hydrated || !membershipReady) return;
+    if (membership && !membership.plus && (membership.checkinsLimit ?? 0) <= membership.checkinsUsed) return;
     if (started.current) return;
     started.current = true;
     void run();
     // Draft is current when the plan step opens or the session appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, user, result, hydrated]);
+  }, [step, user, result, hydrated, membership, membershipReady]);
 
   const index = Math.max(0, STEPS.indexOf(step));
+  const blocked = Boolean(
+    membership && !membership.plus && membership.checkinsLimit != null && membership.checkinsUsed >= membership.checkinsLimit,
+  );
 
   return (
     <Shell>
@@ -464,7 +474,28 @@ function CheckInPage() {
           </div>
         )}
 
-        {step === "mirror" && (
+        {step === "mirror" && membership && !membership.plus && (
+          <div>
+            <Eyebrow>Mirror</Eyebrow>
+            <h1 className="font-display text-3xl leading-tight text-balance text-ink">The camera note is part of Plus.</h1>
+            <p className="mt-2 mb-5 text-base leading-relaxed text-muted">
+              Open still scores the day from how you feel. Plus can add one hedged note from a 3-second look. The frame is never stored.
+            </p>
+            <Button
+              onClick={() => {
+                setDraft((current) => ({ ...current, image: null }));
+                go("plan");
+              }}
+            >
+              Continue on Open
+            </Button>
+            <Link to="/pricing" className={`${buttonClass("ghost")} mt-3`}>
+              See Plus
+            </Link>
+          </div>
+        )}
+
+        {step === "mirror" && !(membership && !membership.plus) && (
           <div>
             <Eyebrow>Mirror</Eyebrow>
             <h1 className="font-display text-3xl leading-tight text-balance text-ink">A 3-second look, if you want it.</h1>
@@ -491,24 +522,44 @@ function CheckInPage() {
                 <AccountForm next="/check-in" onSuccess={() => undefined} />
               </div>
             )}
-            {!isPending && user && !result && (
+            {!isPending && user && !result && blocked && (
+              <div>
+                <Eyebrow>Open</Eyebrow>
+                <h1 className="font-display text-3xl leading-tight text-balance text-ink">You've used this month's free check-ins.</h1>
+                <p className="mt-2 mb-6 text-base leading-relaxed text-muted">
+                  Open includes {membership?.checkinsLimit ?? 4} a month. Plus keeps the mirror open every day, with the model and the voice note.
+                </p>
+                <Link to="/pricing" className={buttonClass("primary")}>
+                  See Plus
+                </Link>
+              </div>
+            )}
+            {!isPending && user && !result && !blocked && (
               <div className="flex flex-col items-center py-6 text-center">
                 <div className="wm-spin size-12 rounded-full border-2 border-border border-t-teal" />
                 <h1 className="mt-6 font-display text-3xl text-ink">Shaping today's plan</h1>
                 <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted">
-                  Grok is reading your signals. This usually takes a few seconds.
+                  {membership?.plus
+                    ? "The model is reading your signals. This usually takes a few seconds."
+                    : "Shaping today's plan from the signals you reported."}
                 </p>
                 {error && (
                   <div className="mt-6 w-full">
                     <p className="mb-3 text-sm text-amber">{error}</p>
-                    <Button
-                      onClick={() => {
-                        started.current = false;
-                        void run();
-                      }}
-                    >
-                      Try again
-                    </Button>
+                    {error.toLowerCase().includes("plus") ? (
+                      <Link to="/pricing" className={buttonClass("primary")}>
+                        See Plus
+                      </Link>
+                    ) : (
+                      <Button
+                        onClick={() => {
+                          started.current = false;
+                          void run();
+                        }}
+                      >
+                        Try again
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -517,7 +568,7 @@ function CheckInPage() {
               <div>
                 <Eyebrow>Today</Eyebrow>
                 <h1 className="mb-5 font-display text-3xl text-ink">Your plan is saved.</h1>
-                <PlanView checkin={result} />
+                <PlanView checkin={result} allowVoice={membership?.plus === true} />
                 <Link
                   to="/"
                   className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-teal px-5 font-semibold text-on-teal"

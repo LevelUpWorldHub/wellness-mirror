@@ -1,10 +1,19 @@
 # Wellness Mirror
 
-A live recovery coach. Check in with how you slept, how sore you are, and what you are training for. Get food, a session, and a recovery note for the rest of today.
+A live recovery coach with a free Open plan and a paid Plus membership.
 
-## Stack
+Open includes 4 check-ins a month, a plan from the signals you report, and 7 days of history. Plus ($19/month or $149/year) adds a daily check-in, a model-written plan, an optional camera note, a voice note, and the full trend.
 
-TanStack Start, React 19, Tailwind, and sign-in so each person's check-ins stay with their account.
+## Billing
+
+Checkout uses Stripe when these server variables are set:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `STRIPE_PRICE_PLUS_MONTH`
+- `STRIPE_PRICE_PLUS_YEAR`
+
+The webhook is `POST /api/stripe/webhook`. Without those variables, a preview can still turn Plus on for the signed-in account. That preview membership is not a charge.
 
 ## Run locally
 

@@ -20,6 +20,8 @@ function LoginPage() {
   const navigate = useNavigate();
   function done() {
     if (next === "/check-in") void navigate({ to: "/check-in" });
+    else if (next === "/pricing") void navigate({ to: "/pricing" });
+    else if (next === "/billing") void navigate({ to: "/billing" });
     else void navigate({ to: "/" });
   }
   return (

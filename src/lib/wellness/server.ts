@@ -3,6 +3,8 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { localNarrative, mergeNarrative, scoreSignals } from "@/lib/wellness/plan";
+import { readMembership } from "@/lib/wellness/billing";
+import { FREE_MONTHLY_CHECKINS } from "@/lib/wellness/plans";
 import {
   ACTIVITIES,
   GOAL_IDS,
@@ -256,10 +258,14 @@ function cleanInput(input: AnalyzeInput): AnalyzeInput {
   };
 }
 
-async function composeNarrative(input: AnalyzeInput, signals: ReturnType<typeof scoreSignals>) {
+async function composeNarrative(
+  input: AnalyzeInput,
+  signals: ReturnType<typeof scoreSignals>,
+  allowModel: boolean,
+) {
   const fallback = localNarrative(input.goal, input.feel, signals);
   const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) return { narrative: fallback, source: "signals" as const };
+  if (!allowModel || !apiKey) return { narrative: fallback, source: "signals" as const };
   try {
     const raw = await callGrok(input, signals, apiKey);
     return {
@@ -308,7 +314,11 @@ export const getHome = createServerFn({ method: "GET" })
           activity: profileRow.activity,
         }
       : null;
-    return { profile, checkins: rows.map(mapRow) };
+    const membership = await readMembership(userId);
+    const history = membership.plus
+      ? rows
+      : rows.filter((row) => Date.now() - new Date(iso(row.created_at)).getTime() <= 7 * 86400000);
+    return { profile, checkins: history.map(mapRow), membership };
   });
 
 export const analyzeCheckIn = createServerFn({ method: "POST" })
@@ -342,8 +352,17 @@ export const analyzeCheckIn = createServerFn({ method: "POST" })
       }
     }
 
-    const signals = scoreSignals(data.goal, data.feel);
-    const { narrative, source } = await composeNarrative(data, signals);
+    const membership = await readMembership(userId);
+    let modelInput = data;
+    if (!membership.plus) {
+      if (membership.checkinsUsed >= FREE_MONTHLY_CHECKINS) {
+        throw new Error("Free includes 4 check-ins a month. Plus keeps the mirror open every day.");
+      }
+      modelInput = { ...data, image: null };
+    }
+
+    const signals = scoreSignals(modelInput.goal, modelInput.feel);
+    const { narrative, source } = await composeNarrative(modelInput, signals, membership.plus);
     const prior = await sql<{ readiness: number }>`
       select readiness from checkins
       where user_id = ${userId}
@@ -405,13 +424,13 @@ export const analyzeCheckIn = createServerFn({ method: "POST" })
         ${JSON.stringify(narrative.supplies)},
         ${narrative.cameraNote},
         ${JSON.stringify(data.feel)},
-        ${Boolean(data.image)},
+        ${Boolean(modelInput.image)},
         ${JSON.stringify(actions)},
         ${source}
       )
     `;
 
-    return toCheckin(id, createdAt, data, signals, narrative, delta, source);
+    return toCheckin(id, createdAt, modelInput, signals, narrative, delta, source);
   });
 
 function toCheckin(
@@ -484,6 +503,8 @@ export const speakNote = createServerFn({ method: "POST" })
     return parsed.data;
   })
   .handler(async ({ context, data }): Promise<{ ok: true; audioBase64: string; mime: string } | { ok: false; error: string }> => {
+    const membership = await readMembership(context.userId);
+    if (!membership.plus) return { ok: false, error: "Voice notes are part of Plus." };
     const apiKey = process.env.XAI_API_KEY;
     if (!apiKey) return { ok: false, error: "Voice isn't available right now." };
     const sql = await getSql();

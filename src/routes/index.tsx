@@ -81,6 +81,9 @@ function Welcome() {
           <Link to="/login" search={{ next: "/" }} className={buttonClass("ghost")}>
             I already have an account
           </Link>
+          <Link to="/pricing" className="inline-flex min-h-11 w-full items-center justify-center text-sm font-semibold text-teal">
+            Plans · Open is free, Plus is $19/month
+          </Link>
         </div>
         <details className="mt-6 rounded-xl border border-border bg-bg px-4 py-3">
           <summary className="min-h-11 cursor-pointer text-sm font-medium text-ink">How the mirror works</summary>
@@ -186,6 +189,42 @@ function Dashboard({ name }: { name: string | null }) {
         </Link>
       </div>
 
+      {data && !data.membership.plus && (
+        <Card className="mb-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <Eyebrow>Open</Eyebrow>
+              <p className="text-base text-ink">
+                {data.membership.checkinsUsed} of {data.membership.checkinsLimit} check-ins used this month.
+              </p>
+              {data.membership.olderHidden > 0 && (
+                <p className="mt-1 text-sm text-muted">
+                  {data.membership.olderHidden} earlier {data.membership.olderHidden === 1 ? "check-in is" : "check-ins are"} on Plus.
+                </p>
+              )}
+              {data.membership.status === "past_due" && (
+                <p className="mt-1 text-sm text-amber">The last payment didn't go through.</p>
+              )}
+            </div>
+            <Link to="/pricing" className={buttonClass("primary", "sm:w-auto")}>
+              See Plus
+            </Link>
+          </div>
+        </Card>
+      )}
+      {data?.membership.plus && (
+        <p className="mb-4 text-sm text-muted">
+          Plus {data.membership.cancelAtPeriodEnd ? "ends" : "renews"}{" "}
+          {data.membership.renewsAt
+            ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(data.membership.renewsAt))
+            : "soon"}
+          .{" "}
+          <Link to="/billing" className="font-semibold text-teal">
+            Manage
+          </Link>
+        </p>
+      )}
+
       {error && <p className="mb-4 text-sm text-amber">{error}</p>}
       {!data && !error && (
         <Card>
@@ -207,7 +246,11 @@ function Dashboard({ name }: { name: string | null }) {
       {selected && (
         <div className="space-y-4">
           <Card>
-            <PlanView checkin={selected} onToggle={(index, done) => void toggle(index, done)} />
+            <PlanView
+              checkin={selected}
+              allowVoice={data?.membership.plus === true}
+              onToggle={(index, done) => void toggle(index, done)}
+            />
           </Card>
           {points.length >= 2 && <Trend points={points} />}
           {data && data.checkins.length > 1 && (

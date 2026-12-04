@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import type { Checkin } from "@/lib/wellness/types";
 import { cn } from "@/lib/utils";
@@ -68,9 +69,11 @@ function Block({ kicker, kickerClass, children }: { kicker: string; kickerClass:
 export function PlanView({
   checkin,
   onToggle,
+  allowVoice = false,
 }: {
   checkin: Checkin;
   onToggle?: (index: number, done: boolean) => void;
+  allowVoice?: boolean;
 }) {
   const delta = checkin.delta;
   return (
@@ -89,7 +92,13 @@ export function PlanView({
                   : `${Math.abs(delta)} less ready than last time.`}
             </p>
           )}
-          <SpeakButton checkinId={checkin.id} />
+          {allowVoice ? (
+            <SpeakButton checkinId={checkin.id} />
+          ) : (
+            <Link to="/pricing" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-teal">
+              Voice notes are on Plus
+            </Link>
+          )}
         </div>
       </div>
 
