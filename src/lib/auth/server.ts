@@ -39,6 +39,7 @@ import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
+import { legacyCallbackPath } from "./legacy-callback";
 import { pgliteDialect } from "./pglite-dialect";
 import {
   GROK_ISSUER_DEFAULT,
@@ -150,8 +151,25 @@ export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
+const grokGenericOAuth = (options: Parameters<typeof genericOAuth>[0]) => {
+  const plugin = genericOAuth(options);
+  return {
+    ...plugin,
+    // Better Auth 1.7 mounts generic-OAuth callbacks at `/callback/<id>`, but the
+    // broker only allows `/oauth2/callback/*` redirect URIs. Keep advertising the
+    // legacy path (the request is rewritten back in routes/api/auth/$.ts).
+    init: async (ctx: Parameters<typeof plugin.init>[0]) => {
+      const result = await plugin.init(ctx);
+      for (const provider of result.context.socialProviders) {
+        provider.callbackPath = legacyCallbackPath(provider.id);
+      }
+      return result;
+    },
+  };
+};
+
 const grokOAuthPlugin = authConfigured
-  ? genericOAuth({
+  ? grokGenericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
         clientId: grokClientId as string,
